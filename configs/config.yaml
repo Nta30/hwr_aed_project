@@ -1,0 +1,112 @@
+# =============================================================================
+# Cấu hình dự án Vietnamese Handwriting Recognition (AED)
+# Paper: arXiv:1905.05381 - End to End Recognition System for Recognizing
+#        Offline Unconstrained Vietnamese Handwriting
+# =============================================================================
+
+# --- Đường dẫn dữ liệu ---
+data:
+  vocab_path: "data/vocab.txt"
+  train_csv: "data/raw/train_word.csv"
+  train_img_dir: "data/raw/train_word"
+  val_csv: "data/raw/validation_word.csv"
+  val_img_dir: "data/raw/validation_word"
+  test_csv: "data/raw/test_word.csv"
+  test_img_dir: "data/raw/test_word"
+  csv_separator: "\t"
+
+# --- Kích thước ảnh đầu vào ---
+image:
+  height: 64          # Chiều cao cố định
+  width: 128          # Chiều rộng tối đa
+  channels: 1         # Ảnh xám (grayscale)
+  padding_value: 0    # Giá trị padding (0=đen, 255=trắng)
+
+# --- Kiến trúc Encoder (DenseNet) ---
+encoder:
+  growth_rate: 96     # K = 96 (số feature maps mới mỗi layer)
+  num_layers: 4       # D = 4 (số layers trong mỗi Dense Block)
+  num_blocks: 3       # Số Dense Blocks
+  init_channels: 48   # Số channels ban đầu
+  dropout: 0.2        # Dropout rate giữa các layers
+  compression: 0.5    # Compression factor tại Transition Layer
+
+# --- Kiến trúc Decoder (LSTM + Attention) ---
+decoder:
+  embed_dim: 256      # Kích thước embedding cho mỗi ký tự
+  decoder_dim: 256    # Kích thước hidden state của LSTM
+  attention_dim: 256  # Kích thước Attention layer
+  dropout: 0.3        # Dropout cho decoder
+  max_seq_len: 35     # Độ dài chuỗi tối đa khi predict
+
+# --- Cấu hình huấn luyện ---
+training:
+  batch_size: 32
+  num_epochs: 100
+  learning_rate: 1.0e-4            # Theo paper
+  weight_decay: 1.0e-5             # L2 regularization
+  gradient_clip: 5.0               # Gradient clipping norm
+  teacher_forcing_ratio: 1.0       # Ban đầu luôn dùng teacher forcing
+  teacher_forcing_decay: 0.01      # Giảm dần mỗi epoch
+  teacher_forcing_min: 0.2         # Không giảm dưới mức này
+  num_workers: 4                   # DataLoader workers
+  pin_memory: true
+  seed: 42                         # Seed cho reproducibility
+
+# --- Learning Rate Scheduler ---
+scheduler:
+  type: "ReduceLROnPlateau"
+  factor: 0.5                      # Giảm LR còn 50%
+  patience: 10                     # Chờ 10 epochs
+  min_lr: 1.0e-7                   # LR tối thiểu
+
+# --- Early Stopping ---
+early_stopping:
+  enabled: true
+  patience: 20                     # Dừng nếu 20 epochs không cải thiện
+  min_delta: 0.001                 # Ngưỡng cải thiện tối thiểu
+
+# --- Data Augmentation ---
+augmentation:
+  enabled: true
+  # Elastic Distortion (biến dạng tự nhiên chữ viết tay)
+  elastic_distortion:
+    enabled: true
+    alpha: 34.0
+    sigma: 4.0
+    probability: 0.5
+  # Random Erosion/Dilation (dày/mỏng nét chữ)
+  morphological:
+    enabled: true
+    kernel_size: 2
+    probability: 0.3
+  # Gaussian Noise
+  gaussian_noise:
+    enabled: true
+    mean: 0.0
+    std: 0.02
+    probability: 0.3
+  # Random Affine (xoay, scale nhẹ)
+  random_affine:
+    enabled: true
+    rotation_range: 3.0            # Xoay tối đa ±3 độ
+    scale_range: [0.9, 1.1]        # Scale 90%-110%
+    probability: 0.4
+  # Brightness/Contrast
+  brightness_contrast:
+    enabled: true
+    brightness_range: 0.2
+    contrast_range: 0.2
+    probability: 0.3
+
+# --- Inference ---
+inference:
+  beam_width: 5                    # Beam search width
+  checkpoint_path: "checkpoints/best_model.pth"
+
+# --- Logging ---
+logging:
+  log_dir: "runs"                  # TensorBoard log directory
+  log_interval: 10                 # In log mỗi N batches
+  save_dir: "checkpoints"          # Thư mục lưu model
+  save_best_only: false            # Lưu cả model mỗi epoch
